@@ -103,7 +103,11 @@ export default function StoryFormScreen({ navigation, route }) {
           status: 'draft',
         }).select().single();
         if (error) throw error;
-        navigation.navigate('ChapterEdit', { storyId: data.id, story_id: data.id });
+        navigation.navigate('ChapterEdit', {
+          storyId: data.id,
+          story_id: data.id,
+          notice: 'Historia creada correctamente. Ya puedes agregar sus capítulos.',
+        });
       }
     } catch (err) {
       Alert.alert('Error', err.message);
