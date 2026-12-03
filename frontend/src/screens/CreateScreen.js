@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Dimensions, Alert } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Dimensions, Alert, ActivityIndicator } from 'react-native';
 import { supabase } from '../config/supabase';
-import { Plus, Pencil, BookOpen } from 'lucide-react-native';
+import { storyService } from '../../services/api';
+import { Plus, Pencil, BookOpen, Trash2 } from 'lucide-react-native';
 import { centeredWebContent } from '../config/layout';
 import { useAppStyles, useAppTheme } from '../context/AppThemeContext';
 
@@ -15,6 +16,7 @@ export default function CreateScreen({ navigation }) {
   const { colors } = useAppTheme();
   const styles = useAppStyles(createStyles);
   const [stories, setStories] = useState([]);
+  const [deletingStoryId, setDeletingStoryId] = useState(null);
 
   useEffect(() => {
     const load = async () => {
@@ -52,6 +54,31 @@ export default function CreateScreen({ navigation }) {
     navigation.navigate('StoryForm', { storyId: story.id, story_id: story.id });
   };
 
+  const deleteStory = async (story) => {
+    if (deletingStoryId) return;
+    setDeletingStoryId(story.id);
+    try {
+      await storyService.deleteOwnStory(story.id);
+      setStories((current) => current.filter((item) => item.id !== story.id));
+      Alert.alert('Historia eliminada', 'La historia y sus capítulos se eliminaron correctamente.');
+    } catch (error) {
+      Alert.alert('Error', `No se pudo eliminar la historia: ${error.message}`);
+    } finally {
+      setDeletingStoryId(null);
+    }
+  };
+
+  const confirmDeleteStory = (story) => {
+    Alert.alert(
+      'Eliminar historia',
+      `¿Quieres eliminar "${story.title || 'Sin título'}"? También se eliminarán sus capítulos. Esta acción no se puede deshacer.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Eliminar', style: 'destructive', onPress: () => { void deleteStory(story); } },
+      ],
+    );
+  };
+
   return (
     <View style={styles.container}>
       <View style={styles.content}>
@@ -74,6 +101,17 @@ export default function CreateScreen({ navigation }) {
               </TouchableOpacity>
               <TouchableOpacity style={styles.editBtn} onPress={() => editMetadata(item)} hitSlop={8}>
                 <Pencil color={colors.accent} size={18} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.editBtn}
+                onPress={() => confirmDeleteStory(item)}
+                disabled={deletingStoryId === item.id}
+                accessibilityRole="button"
+                accessibilityLabel={`Eliminar ${item.title || 'historia'}`}
+              >
+                {deletingStoryId === item.id
+                  ? <ActivityIndicator color={colors.accent} size="small" />
+                  : <Trash2 color={colors.accent} size={18} />}
               </TouchableOpacity>
             </View>
           )}

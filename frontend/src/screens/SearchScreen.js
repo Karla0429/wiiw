@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, TextInput, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import { supabase } from '../config/supabase';
-import { Search, BookOpen, Copy } from 'lucide-react-native';
+import { Search, BookOpen } from 'lucide-react-native';
 import { centeredWebContent } from '../config/layout';
 import { useAppStyles, useAppTheme } from '../context/AppThemeContext';
 
@@ -110,10 +110,6 @@ export default function SearchScreen({ navigation }) {
                   <TouchableOpacity style={styles.actionButton} onPress={() => navigation.navigate(item.status === 'published' ? 'ReadStory' : 'ChapterEdit', { storyId: item.id })}>
                     <BookOpen color={colors.accent} size={16} />
                     <Text style={styles.actionText}>{item.status === 'published' ? 'Leer' : 'Capítulos'}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.actionButton} onPress={() => navigation.navigate('StoryForm', { template: item })}>
-                    <Copy color={colors.accent} size={16} />
-                    <Text style={styles.actionText}>Recrear</Text>
                   </TouchableOpacity>
                 </View>
               </View>

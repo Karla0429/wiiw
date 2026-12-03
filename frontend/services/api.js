@@ -10,5 +10,21 @@ export const storyService = {
       .eq('status', 'published');
     if (error) throw error;
     return data;
-  }
+  },
+  deleteOwnStory: async (storyId) => {
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError) throw authError;
+    if (!user) throw new Error('Debes iniciar sesión para eliminar una historia.');
+
+    const { data, error } = await supabase
+      .from('stories')
+      .delete()
+      .eq('id', storyId)
+      .eq('author_id', user.id)
+      .select('id')
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) throw new Error('No se encontró la historia o no tienes permiso para eliminarla.');
+    return data;
+  },
 };

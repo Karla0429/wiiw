@@ -396,16 +396,6 @@ export default function HomeScreen({ navigation }) {
                           <Text style={styles.primaryButtonText}>Editar capítulos</Text>
                         </TouchableOpacity>
                       )}
-                      <TouchableOpacity
-                        style={styles.secondaryButton}
-                        onPress={() => {
-                          const template = selectedStory;
-                          setSelectedStory(null);
-                          navigation.navigate('StoryForm', { template });
-                        }}
-                      >
-                        <Text style={styles.secondaryButtonText}>Recrear</Text>
-                      </TouchableOpacity>
                     </View>
                   </View>
                 </View>
@@ -560,8 +550,6 @@ const createStyles = (colors) => StyleSheet.create({
   detailActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 18 },
   primaryButton: { flexGrow: 1, backgroundColor: colors.accent, borderRadius: 24, paddingVertical: 12, paddingHorizontal: 20, alignItems: 'center' },
   primaryButtonText: { color: colors.white, fontWeight: '600' },
-  secondaryButton: { backgroundColor: colors.accentSoft, borderRadius: 8, padding: 12, alignItems: 'center' },
-  secondaryButtonText: { color: colors.accent, fontWeight: '600' },
   detailTabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 20, borderBottomWidth: 1, borderBottomColor: colors.border, marginTop: 26 },
   detailTab: { paddingVertical: 12, borderBottomWidth: 3, borderBottomColor: 'transparent' },
   detailTabActive: { borderBottomColor: colors.accent },

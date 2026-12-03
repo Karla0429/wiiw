@@ -10,16 +10,15 @@ export default function StoryFormScreen({ navigation, route }) {
   const { colors } = useAppTheme();
   const styles = useAppStyles(createStyles);
   const storyId = route?.params?.storyId || route?.params?.story_id;
-  const template = route?.params?.template;
   const isEditing = !!storyId;
 
-  const [title, setTitle] = useState(template?.title || '');
-  const [description, setDescription] = useState(template?.description || '');
-  const [genre, setGenre] = useState(template?.genre || '');
-  const [language, setLanguage] = useState(template?.language || '');
-  const [characters, setCharacters] = useState(template?.characters || '');
-  const [audience, setAudience] = useState(template?.audience || '');
-  const [coverUrl, setCoverUrl] = useState(template?.cover_url || '');
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [genre, setGenre] = useState('');
+  const [language, setLanguage] = useState('');
+  const [characters, setCharacters] = useState('');
+  const [audience, setAudience] = useState('');
+  const [coverUrl, setCoverUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [fetching, setFetching] = useState(isEditing);

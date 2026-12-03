@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Image, TouchableOpacity, Alert, Modal, TextInput, ActivityIndicator, FlatList, Dimensions, Platform } from 'react-native';
 import { supabase } from '../config/supabase';
+import { storyService } from '../../services/api';
 import { LogOut, Activity, Pencil, Camera, X, Settings } from 'lucide-react-native';
 import { APP_THEME_OPTIONS } from '../config/theme';
 import { useAppStyles, useAppTheme } from '../context/AppThemeContext';
@@ -24,6 +25,7 @@ export default function ProfileScreen({ navigation }) {
   const [avatarUrl, setAvatarUrl] = useState('');
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [deletingStoryId, setDeletingStoryId] = useState(null);
 
   useEffect(() => {
     if (themeLoadError) Alert.alert('Error', `No se pudo cargar el tema de la aplicación: ${themeLoadError.message}`);
@@ -49,6 +51,31 @@ export default function ProfileScreen({ navigation }) {
     setStories((previous) => previous.map((story) => (
       story.id === storyId ? { ...story, status: 'published' } : story
     )));
+  };
+
+  const deleteStory = async (story) => {
+    if (deletingStoryId) return;
+    setDeletingStoryId(story.id);
+    try {
+      await storyService.deleteOwnStory(story.id);
+      setStories((current) => current.filter((item) => item.id !== story.id));
+      Alert.alert('Historia eliminada', 'La historia y sus capítulos se eliminaron correctamente.');
+    } catch (error) {
+      Alert.alert('Error', `No se pudo eliminar la historia: ${error.message}`);
+    } finally {
+      setDeletingStoryId(null);
+    }
+  };
+
+  const confirmDeleteStory = (story) => {
+    Alert.alert(
+      'Eliminar historia',
+      `¿Quieres eliminar "${story.title || 'Sin título'}"? También se eliminarán sus capítulos. Esta acción no se puede deshacer.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Eliminar', style: 'destructive', onPress: () => { void deleteStory(story); } },
+      ],
+    );
   };
 
   useEffect(() => {
@@ -207,7 +234,7 @@ export default function ProfileScreen({ navigation }) {
             <View style={styles.storyInfo}>
               <Text style={styles.storyTitle}>{item.title || 'Sin título'}</Text>
               <Text style={styles.storyStatus}>{item.status === 'published' ? 'Publicada' : 'Borrador'}</Text>
-<View style={styles.storyActions}>
+              <View style={styles.storyActions}>
                 {item.status === 'published' ? (
                   <TouchableOpacity style={styles.storyButton} onPress={() => navigation.navigate('ReadStory', { storyId: item.id })}>
                     <Text style={styles.storyButtonText}>Leer</Text>
@@ -220,8 +247,14 @@ export default function ProfileScreen({ navigation }) {
                 <TouchableOpacity style={styles.storyButton} onPress={() => navigation.navigate('ChapterEdit', { storyId: item.id })}>
                   <Text style={styles.storyButtonText}>Capítulos</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.storyButton} onPress={() => navigation.navigate('StoryForm', { template: item })}>
-                  <Text style={styles.storyButtonText}>Recrear</Text>
+                <TouchableOpacity
+                  style={styles.storyButton}
+                  onPress={() => confirmDeleteStory(item)}
+                  disabled={deletingStoryId === item.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Eliminar ${item.title || 'historia'}`}
+                >
+                  <Text style={styles.storyButtonText}>{deletingStoryId === item.id ? 'Eliminando…' : 'Eliminar'}</Text>
                 </TouchableOpacity>
               </View>
             </View>
