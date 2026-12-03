@@ -6,6 +6,7 @@ import { LogOut, Activity, Pencil, Camera, X, Settings } from 'lucide-react-nati
 import { APP_THEME_OPTIONS } from '../config/theme';
 import { useAppStyles, useAppTheme } from '../context/AppThemeContext';
 import { selectImage, uploadImage } from '../services/imageUpload';
+import ConfirmDeleteStoryModal from '../components/ConfirmDeleteStoryModal';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const IS_WEB = Platform.OS === 'web';
@@ -26,6 +27,7 @@ export default function ProfileScreen({ navigation }) {
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [deletingStoryId, setDeletingStoryId] = useState(null);
+  const [storyToDelete, setStoryToDelete] = useState(null);
 
   useEffect(() => {
     if (themeLoadError) Alert.alert('Error', `No se pudo cargar el tema de la aplicación: ${themeLoadError.message}`);
@@ -59,6 +61,7 @@ export default function ProfileScreen({ navigation }) {
     try {
       await storyService.deleteOwnStory(story.id);
       setStories((current) => current.filter((item) => item.id !== story.id));
+      setStoryToDelete(null);
       Alert.alert('Historia eliminada', 'La historia y sus capítulos se eliminaron correctamente.');
     } catch (error) {
       Alert.alert('Error', `No se pudo eliminar la historia: ${error.message}`);
@@ -68,14 +71,7 @@ export default function ProfileScreen({ navigation }) {
   };
 
   const confirmDeleteStory = (story) => {
-    Alert.alert(
-      'Eliminar historia',
-      `¿Quieres eliminar "${story.title || 'Sin título'}"? También se eliminarán sus capítulos. Esta acción no se puede deshacer.`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        { text: 'Eliminar', style: 'destructive', onPress: () => { void deleteStory(story); } },
-      ],
-    );
+    setStoryToDelete(story);
   };
 
   useEffect(() => {
@@ -250,7 +246,7 @@ export default function ProfileScreen({ navigation }) {
                 <TouchableOpacity
                   style={styles.storyButton}
                   onPress={() => confirmDeleteStory(item)}
-                  disabled={deletingStoryId === item.id}
+                  disabled={!!deletingStoryId}
                   accessibilityRole="button"
                   accessibilityLabel={`Eliminar ${item.title || 'historia'}`}
                 >
@@ -302,6 +298,15 @@ export default function ProfileScreen({ navigation }) {
           </View>
         </View>
       </Modal>
+      <ConfirmDeleteStoryModal
+        visible={!!storyToDelete}
+        storyTitle={storyToDelete?.title}
+        deleting={!!deletingStoryId}
+        onCancel={() => setStoryToDelete(null)}
+        onConfirm={() => {
+          if (storyToDelete) void deleteStory(storyToDelete);
+        }}
+      />
     </View>
   );
 }

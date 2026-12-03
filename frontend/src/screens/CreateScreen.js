@@ -5,6 +5,7 @@ import { storyService } from '../../services/api';
 import { Plus, Pencil, BookOpen, Trash2 } from 'lucide-react-native';
 import { centeredWebContent } from '../config/layout';
 import { useAppStyles, useAppTheme } from '../context/AppThemeContext';
+import ConfirmDeleteStoryModal from '../components/ConfirmDeleteStoryModal';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const FAB_RIGHT = SCREEN_WIDTH < 600 ? 16 : 20;
@@ -17,6 +18,7 @@ export default function CreateScreen({ navigation }) {
   const styles = useAppStyles(createStyles);
   const [stories, setStories] = useState([]);
   const [deletingStoryId, setDeletingStoryId] = useState(null);
+  const [storyToDelete, setStoryToDelete] = useState(null);
 
   useEffect(() => {
     const load = async () => {
@@ -60,6 +62,7 @@ export default function CreateScreen({ navigation }) {
     try {
       await storyService.deleteOwnStory(story.id);
       setStories((current) => current.filter((item) => item.id !== story.id));
+      setStoryToDelete(null);
       Alert.alert('Historia eliminada', 'La historia y sus capítulos se eliminaron correctamente.');
     } catch (error) {
       Alert.alert('Error', `No se pudo eliminar la historia: ${error.message}`);
@@ -69,14 +72,7 @@ export default function CreateScreen({ navigation }) {
   };
 
   const confirmDeleteStory = (story) => {
-    Alert.alert(
-      'Eliminar historia',
-      `¿Quieres eliminar "${story.title || 'Sin título'}"? También se eliminarán sus capítulos. Esta acción no se puede deshacer.`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        { text: 'Eliminar', style: 'destructive', onPress: () => { void deleteStory(story); } },
-      ],
-    );
+    setStoryToDelete(story);
   };
 
   return (
@@ -105,7 +101,7 @@ export default function CreateScreen({ navigation }) {
               <TouchableOpacity
                 style={styles.editBtn}
                 onPress={() => confirmDeleteStory(item)}
-                disabled={deletingStoryId === item.id}
+                disabled={!!deletingStoryId}
                 accessibilityRole="button"
                 accessibilityLabel={`Eliminar ${item.title || 'historia'}`}
               >
@@ -121,6 +117,15 @@ export default function CreateScreen({ navigation }) {
       <TouchableOpacity style={styles.fab} onPress={() => navigation.navigate('StoryForm')}>
         <Plus color={colors.white} size={FAB_SPEED} />
       </TouchableOpacity>
+      <ConfirmDeleteStoryModal
+        visible={!!storyToDelete}
+        storyTitle={storyToDelete?.title}
+        deleting={!!deletingStoryId}
+        onCancel={() => setStoryToDelete(null)}
+        onConfirm={() => {
+          if (storyToDelete) void deleteStory(storyToDelete);
+        }}
+      />
     </View>
   );
 }
