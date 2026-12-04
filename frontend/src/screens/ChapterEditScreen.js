@@ -17,6 +17,7 @@ export default function ChapterEditScreen({ navigation, route }) {
   const [editingId, setEditingId] = useState(null);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState(route?.params?.notice || '');
+  const [errorNotice, setErrorNotice] = useState('');
   const [confirmVisible, setConfirmVisible] = useState(false);
   const [successToast, setSuccessToast] = useState(null);
 
@@ -34,6 +35,7 @@ export default function ChapterEditScreen({ navigation, route }) {
       .eq('story_id', storyId)
       .order('chapter_number', { ascending: true });
     if (error) {
+      setErrorNotice(`No se pudieron cargar los capítulos: ${error.message}`);
       Alert.alert('Error', `No se pudieron cargar los capítulos: ${error.message}`);
       return null;
     }
@@ -61,6 +63,7 @@ export default function ChapterEditScreen({ navigation, route }) {
 
   const loadChapter = (chapter) => {
     setNotice('');
+    setErrorNotice('');
     setEditingId(chapter.id);
     setChapterNumber(String(chapter.chapter_number || 1));
     setTitle(chapter.title || '');
@@ -69,18 +72,25 @@ export default function ChapterEditScreen({ navigation, route }) {
   };
 
   const requestPublish = () => {
+    setErrorNotice('');
     if (!storyId) {
-      Alert.alert('Error', 'No se encontró la historia para guardar el capítulo.');
+      const message = 'No se encontró la historia para guardar el capítulo.';
+      setErrorNotice(message);
+      Alert.alert('Error', message);
       return;
     }
     if (!content.trim()) {
-      Alert.alert('Error', 'El contenido es obligatorio');
+      const message = 'El contenido es obligatorio.';
+      setErrorNotice(message);
+      Alert.alert('Error', message);
       return;
     }
 
     const number = Number(chapterNumber);
     if (!Number.isInteger(number) || number < 1) {
-      Alert.alert('Error', 'El número de capítulo debe ser un entero mayor que cero.');
+      const message = 'El número de capítulo debe ser un entero mayor que cero.';
+      setErrorNotice(message);
+      Alert.alert('Error', message);
       return;
     }
 
@@ -143,9 +153,12 @@ export default function ChapterEditScreen({ navigation, route }) {
       setChapters(updatedChapters);
       resetForm(updatedChapters);
       setNotice('');
+      setErrorNotice('');
       setSuccessToast({ id: Date.now(), message: 'Capítulo publicado' });
     } catch (err) {
-      Alert.alert('Error', err.message || 'No se pudo publicar el capítulo.');
+      const message = err.message || 'No se pudo publicar el capítulo.';
+      setErrorNotice(message);
+      Alert.alert('Error', message);
     } finally {
       setLoading(false);
     }
@@ -157,6 +170,7 @@ export default function ChapterEditScreen({ navigation, route }) {
         <BackButton onPress={() => navigation.goBack()} />
         <Text style={styles.title}>Editor de Capítulos</Text>
         {notice ? <Text style={styles.notice} accessibilityLiveRegion="polite">{notice}</Text> : null}
+        {errorNotice ? <Text style={styles.errorNotice} accessibilityLiveRegion="assertive">{errorNotice}</Text> : null}
 
         {chapters.length ? (
           <View style={styles.chaptersList}>
@@ -172,7 +186,7 @@ export default function ChapterEditScreen({ navigation, route }) {
             ))}
           </View>
         ) : null}
-        <TouchableOpacity style={styles.newChapterButton} onPress={() => { setNotice(''); resetForm(); }}>
+        <TouchableOpacity style={styles.newChapterButton} onPress={() => { setNotice(''); setErrorNotice(''); resetForm(); }}>
           <Text style={styles.newChapterText}>+ Agregar capítulo</Text>
         </TouchableOpacity>
 
@@ -239,6 +253,7 @@ const createStyles = (colors) => StyleSheet.create({
   content: { padding: 16, flexGrow: 1, ...centeredWebContent(900) },
   title: { color: colors.text, fontSize: 22, fontWeight: 'bold', marginBottom: 12 },
   notice: { color: colors.accent, backgroundColor: colors.accentSoft, padding: 12, borderRadius: 8, marginBottom: 12 },
+  errorNotice: { color: colors.text, backgroundColor: colors.accentSoft, borderWidth: 1, borderColor: colors.accent, padding: 12, borderRadius: 8, marginBottom: 12 },
   chaptersList: { gap: 8, marginBottom: 12 },
   chapterItem: { backgroundColor: colors.surface, padding: 12, borderRadius: 8, borderWidth: 1, borderColor: colors.border },
   chapterItemActive: { borderColor: colors.accent },

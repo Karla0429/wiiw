@@ -452,6 +452,19 @@ export default function HomeScreen({ navigation }) {
                           >
                             <Text style={styles.primaryButtonText}>Empezar a leer</Text>
                           </TouchableOpacity>
+                          {selectedStory.author_id === user?.id ? (
+                            <TouchableOpacity
+                              style={styles.editChapterButton}
+                              onPress={() => {
+                                const storyId = selectedStory.id;
+                                setSelectedStory(null);
+                                navigation.navigate('ChapterEdit', { storyId, story_id: storyId });
+                              }}
+                              accessibilityRole="button"
+                            >
+                              <Text style={styles.editChapterButtonText}>Editar capítulos</Text>
+                            </TouchableOpacity>
+                          ) : null}
                           <TouchableOpacity
                             style={styles.saveButton}
                             onPress={() => toggleSaveStory(selectedStory.id)}
@@ -650,6 +663,8 @@ const createStyles = (colors) => StyleSheet.create({
   detailActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 18 },
   primaryButton: { flexGrow: 1, backgroundColor: colors.accent, borderRadius: 24, paddingVertical: 12, paddingHorizontal: 20, alignItems: 'center' },
   primaryButtonText: { color: colors.white, fontWeight: '600' },
+  editChapterButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 24, paddingHorizontal: 18 },
+  editChapterButtonText: { color: colors.text, fontWeight: '600' },
   saveButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.accentSoft, borderRadius: 24, paddingHorizontal: 18 },
   saveButtonText: { color: colors.accent, fontWeight: '600' },
   detailTabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 20, borderBottomWidth: 1, borderBottomColor: colors.border, marginTop: 26 },
