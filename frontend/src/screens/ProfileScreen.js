@@ -2,11 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Image, TouchableOpacity, Alert, Modal, TextInput, ActivityIndicator, FlatList, Dimensions, Platform } from 'react-native';
 import { supabase } from '../config/supabase';
 import { storyService } from '../../services/api';
-import { LogOut, Activity, Pencil, Camera, X, Settings } from 'lucide-react-native';
+import { LogOut, Activity, Pencil, Camera, X, Settings, Heart, MessageCircle, Bookmark } from 'lucide-react-native';
 import { APP_THEME_OPTIONS } from '../config/theme';
 import { useAppStyles, useAppTheme } from '../context/AppThemeContext';
 import { selectImage, uploadImage } from '../services/imageUpload';
 import ConfirmDeleteStoryModal from '../components/ConfirmDeleteStoryModal';
+import { getReceivedStoryActivity } from '../services/storyEngagement';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const IS_WEB = Platform.OS === 'web';
@@ -21,6 +22,9 @@ export default function ProfileScreen({ navigation }) {
   const [profile, setProfile] = useState(null);
   const [user, setUser] = useState(null);
   const [stories, setStories] = useState([]);
+  const [storyEngagement, setStoryEngagement] = useState({});
+  const [engagementLoading, setEngagementLoading] = useState(true);
+  const [engagementError, setEngagementError] = useState(false);
   const [editModal, setEditModal] = useState(false);
   const [bio, setBio] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('');
@@ -85,6 +89,8 @@ export default function ProfileScreen({ navigation }) {
       }
       setUser(currentUser);
       if (!currentUser) return;
+      setEngagementLoading(true);
+      setEngagementError(false);
 
       const [{ data: profileData, error: profileError }, { data: storyData, error: storyError }] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', currentUser.id).maybeSingle(),
@@ -93,8 +99,29 @@ export default function ProfileScreen({ navigation }) {
       if (!active) return;
       if (profileError) Alert.alert('Error', `No se pudo cargar el perfil: ${profileError.message}`);
       else setProfile(profileData);
-      if (storyError) Alert.alert('Error', `No se pudieron cargar tus historias: ${storyError.message}`);
-      else setStories(storyData || []);
+      if (storyError) {
+        Alert.alert('Error', `No se pudieron cargar tus historias: ${storyError.message}`);
+        setStories([]);
+        setStoryEngagement({});
+        setEngagementError(true);
+        setEngagementLoading(false);
+        return;
+      }
+
+      const loadedStories = storyData || [];
+      setStories(loadedStories);
+      try {
+        const { counts } = await getReceivedStoryActivity(currentUser.id, loadedStories);
+        if (!active) return;
+        setStoryEngagement(counts);
+      } catch (error) {
+        if (!active) return;
+        setStoryEngagement({});
+        setEngagementError(true);
+        Alert.alert('Error', `No se pudo cargar la actividad de tus historias: ${error.message}`);
+      } finally {
+        if (active) setEngagementLoading(false);
+      }
     };
 
     const initialLoad = setTimeout(loadProfile, 0);
@@ -230,6 +257,28 @@ export default function ProfileScreen({ navigation }) {
             <View style={styles.storyInfo}>
               <Text style={styles.storyTitle}>{item.title || 'Sin título'}</Text>
               <Text style={styles.storyStatus}>{item.status === 'published' ? 'Publicada' : 'Borrador'}</Text>
+              <View style={styles.storyEngagement}>
+                {engagementLoading ? (
+                  <Text style={styles.engagementUnavailable}>Cargando actividad…</Text>
+                ) : engagementError ? (
+                  <Text style={styles.engagementUnavailable}>Actividad no disponible</Text>
+                ) : (
+                  <>
+                    <View style={styles.engagementItem}>
+                      <Heart color={colors.accent} size={14} />
+                      <Text style={styles.engagementCount}>{storyEngagement[item.id]?.likes || 0}</Text>
+                    </View>
+                    <View style={styles.engagementItem}>
+                      <MessageCircle color={colors.accent} size={14} />
+                      <Text style={styles.engagementCount}>{storyEngagement[item.id]?.comments || 0}</Text>
+                    </View>
+                    <View style={styles.engagementItem}>
+                      <Bookmark color={colors.accent} size={14} />
+                      <Text style={styles.engagementCount}>{storyEngagement[item.id]?.saves || 0}</Text>
+                    </View>
+                  </>
+                )}
+              </View>
               <View style={styles.storyActions}>
                 {item.status === 'published' ? (
                   <TouchableOpacity style={styles.storyButton} onPress={() => navigation.navigate('ReadStory', { storyId: item.id })}>
@@ -374,6 +423,10 @@ const createStyles = (colors) => StyleSheet.create({
   storyInfo: { flex: 1 },
   storyTitle: { color: colors.text, fontWeight: 'bold', fontSize: SCREEN_WIDTH < 600 ? 14 : 16 },
   storyStatus: { color: colors.muted, marginTop: 4, fontSize: SCREEN_WIDTH < 600 ? 10 : 12 },
+  storyEngagement: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 8 },
+  engagementItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  engagementCount: { color: colors.muted, fontSize: 12 },
+  engagementUnavailable: { color: colors.muted, fontSize: 12 },
   storyActions: { flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginTop: 8 },
   storyButton: { backgroundColor: colors.accentSoft, paddingHorizontal: SCREEN_WIDTH < 600 ? 8 : 10, paddingVertical: SCREEN_WIDTH < 600 ? 4 : 6, borderRadius: SCREEN_WIDTH < 600 ? 5 : 6 },
   storyButtonText: { color: colors.accent, fontSize: SCREEN_WIDTH < 600 ? 10 : 12, fontWeight: '600' },

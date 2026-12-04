@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, TextInput, StyleSheet, FlatList, TouchableOpacity, Share, Image, Modal, ScrollView, ActivityIndicator, Alert, Platform, useWindowDimensions } from 'react-native';
 import { supabase } from '../config/supabase';
-import { Heart, MessageCircle, Share2, Eye, X, BookOpen } from 'lucide-react-native';
+import { Heart, MessageCircle, Share2, Eye, X, BookOpen, Bookmark } from 'lucide-react-native';
 import { useAppStyles, useAppTheme } from '../context/AppThemeContext';
 import { parseCharacters } from '../utils/characters';
 
@@ -18,6 +18,8 @@ export default function HomeScreen({ navigation }) {
   const [stories, setStories] = useState([]);
   const [user, setUser] = useState(null);
   const [likes, setLikes] = useState({});
+  const [savedStories, setSavedStories] = useState({});
+  const [savingStoryId, setSavingStoryId] = useState(null);
   const [commentCounts, setCommentCounts] = useState({});
   const [selectedStory, setSelectedStory] = useState(null);
   const [detailTab, setDetailTab] = useState('summary');
@@ -119,6 +121,30 @@ export default function HomeScreen({ navigation }) {
     setCommentCounts(map);
   }, []);
 
+  const loadSavedStories = useCallback(async (storyList, currentUser) => {
+    const storyIds = storyList.map((story) => story.id);
+    if (!currentUser || !storyIds.length) {
+      setSavedStories({});
+      return;
+    }
+
+    const { data, error } = await supabase
+      .from('saved_items')
+      .select('story_id')
+      .eq('user_id', currentUser.id)
+      .in('story_id', storyIds);
+    if (error) {
+      Alert.alert('Error', `No se pudieron cargar tus historias guardadas: ${error.message}`);
+      setSavedStories({});
+      return;
+    }
+
+    setSavedStories((data || []).reduce((saved, item) => {
+      saved[item.story_id] = true;
+      return saved;
+    }, {}));
+  }, []);
+
   const loadStories = useCallback(async () => {
     setLoading(true);
     const { data: { user: currentUser }, error: authError } = await supabase.auth.getUser();
@@ -139,10 +165,13 @@ export default function HomeScreen({ navigation }) {
 
     const storyList = data || [];
     setStories(storyList);
-    await loadLikes(storyList, currentUser);
-    await loadCommentCounts(storyList);
+    await Promise.all([
+      loadLikes(storyList, currentUser),
+      loadCommentCounts(storyList),
+      loadSavedStories(storyList, currentUser),
+    ]);
     setLoading(false);
-  }, [loadCommentCounts, loadLikes]);
+  }, [loadCommentCounts, loadLikes, loadSavedStories]);
 
   useEffect(() => {
     const initialLoad = setTimeout(loadStories, 0);
@@ -207,6 +236,37 @@ export default function HomeScreen({ navigation }) {
     }
   };
 
+  const toggleSaveStory = async (storyId) => {
+    if (!user) {
+      Alert.alert('Inicia sesión', 'Debes iniciar sesión para guardar historias.');
+      return;
+    }
+    if (savingStoryId) return;
+
+    const wasSaved = !!savedStories[storyId];
+    setSavingStoryId(storyId);
+    setSavedStories((previous) => ({ ...previous, [storyId]: !wasSaved }));
+    try {
+      const { data: existing, error: lookupError } = await supabase
+        .from('saved_items')
+        .select('id')
+        .eq('user_id', user.id)
+        .eq('story_id', storyId)
+        .maybeSingle();
+      if (lookupError) throw lookupError;
+
+      const { error } = existing
+        ? await supabase.from('saved_items').delete().eq('id', existing.id)
+        : await supabase.from('saved_items').insert({ user_id: user.id, story_id: storyId });
+      if (error) throw error;
+    } catch (error) {
+      setSavedStories((previous) => ({ ...previous, [storyId]: wasSaved }));
+      Alert.alert('Error', `No se pudo actualizar la historia guardada: ${error.message}`);
+    } finally {
+      setSavingStoryId(null);
+    }
+  };
+
   const shareStory = async (title) => {
     try {
       await Share.share({ message: `Mira esta historia en wiiw: ${title}` });
@@ -257,9 +317,9 @@ export default function HomeScreen({ navigation }) {
   const renderItem = ({ item }) => {
     const like = likes[item.id] || { count: 0, liked: false };
     return (
-      <TouchableOpacity style={styles.card} onPress={() => openStory(item)} activeOpacity={0.85}>
+      <TouchableOpacity style={[styles.card, { width: cardWidth }]} onPress={() => openStory(item)} activeOpacity={0.85}>
         {item.cover_url ? (
-          <Image source={{ uri: item.cover_url }} style={styles.coverImage} resizeMode="cover" />
+          <Image source={{ uri: item.cover_url }} style={styles.coverImage} resizeMode="contain" />
         ) : (
           <View style={[styles.cover, styles.coverPlaceholder]}>
             <BookOpen color={colors.accent} size={32} />
@@ -301,6 +361,11 @@ export default function HomeScreen({ navigation }) {
         : COLUMNS_WIDE;
   const columnGap = screenWidth < 600 ? 12 : screenWidth < 900 ? 16 : 20;
   const horizontalPadding = IS_WEB ? 24 : (screenWidth < 600 ? 16 : 24);
+  const gridWidth = Math.min(screenWidth, 1280) - (IS_WEB ? 40 : 0);
+  const cardWidth = Math.max(
+    1,
+    (gridWidth - horizontalPadding * 2 - columnGap * (gridColumns - 1)) / gridColumns,
+  );
 
   return (
     <View style={styles.container}>
@@ -376,16 +441,40 @@ export default function HomeScreen({ navigation }) {
                     </View>
                     <View style={styles.detailActions}>
                       {selectedStory.status === 'published' ? (
-                        <TouchableOpacity
-                          style={styles.primaryButton}
-                          onPress={() => {
-                            const storyId = selectedStory.id;
-                            setSelectedStory(null);
-                            navigation.navigate('ReadStory', { storyId });
-                          }}
-                        >
-                          <Text style={styles.primaryButtonText}>Empezar a leer</Text>
-                        </TouchableOpacity>
+                        <>
+                          <TouchableOpacity
+                            style={styles.primaryButton}
+                            onPress={() => {
+                              const storyId = selectedStory.id;
+                              setSelectedStory(null);
+                              navigation.navigate('ReadStory', { storyId });
+                            }}
+                          >
+                            <Text style={styles.primaryButtonText}>Empezar a leer</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={styles.saveButton}
+                            onPress={() => toggleSaveStory(selectedStory.id)}
+                            disabled={savingStoryId === selectedStory.id}
+                            accessibilityRole="button"
+                            accessibilityLabel={savedStories[selectedStory.id] ? 'Quitar de guardados' : 'Guardar historia'}
+                          >
+                            {savingStoryId === selectedStory.id ? (
+                              <ActivityIndicator color={colors.accent} size="small" />
+                            ) : (
+                              <>
+                                <Bookmark
+                                  color={colors.accent}
+                                  fill={savedStories[selectedStory.id] ? colors.accent : 'transparent'}
+                                  size={18}
+                                />
+                                <Text style={styles.saveButtonText}>
+                                  {savedStories[selectedStory.id] ? 'Guardada' : 'Guardar'}
+                                </Text>
+                              </>
+                            )}
+                          </TouchableOpacity>
+                        </>
                       ) : (
                         <TouchableOpacity
                           style={styles.primaryButton}
@@ -534,7 +623,7 @@ const createStyles = (colors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingRight: 16 },
   header: { color: colors.text, fontSize: 28, fontWeight: 'bold', padding: 16 },
-  card: { flex: 1, aspectRatio: 1, backgroundColor: colors.surface, borderRadius: 12, overflow: 'hidden' },
+  card: { aspectRatio: 1, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 12, overflow: 'hidden' },
   cover: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
   coverImage: { ...StyleSheet.absoluteFillObject, width: '100%', height: '100%' },
   coverPlaceholder: { backgroundColor: colors.accentSoft },
@@ -561,6 +650,8 @@ const createStyles = (colors) => StyleSheet.create({
   detailActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 18 },
   primaryButton: { flexGrow: 1, backgroundColor: colors.accent, borderRadius: 24, paddingVertical: 12, paddingHorizontal: 20, alignItems: 'center' },
   primaryButtonText: { color: colors.white, fontWeight: '600' },
+  saveButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.accentSoft, borderRadius: 24, paddingHorizontal: 18 },
+  saveButtonText: { color: colors.accent, fontWeight: '600' },
   detailTabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 20, borderBottomWidth: 1, borderBottomColor: colors.border, marginTop: 26 },
   detailTab: { paddingVertical: 12, borderBottomWidth: 3, borderBottomColor: 'transparent' },
   detailTabActive: { borderBottomColor: colors.accent },

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Switch, Alert, ActivityIndicator, ScrollView } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, Switch, Alert, ActivityIndicator, ScrollView, Modal } from 'react-native';
 import { supabase } from '../config/supabase';
 import { centeredWebContent } from '../config/layout';
 import { useAppStyles, useAppTheme } from '../context/AppThemeContext';
@@ -17,6 +17,14 @@ export default function ChapterEditScreen({ navigation, route }) {
   const [editingId, setEditingId] = useState(null);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState(route?.params?.notice || '');
+  const [confirmVisible, setConfirmVisible] = useState(false);
+  const [successToast, setSuccessToast] = useState(null);
+
+  useEffect(() => {
+    if (!successToast) return undefined;
+    const timeout = setTimeout(() => setSuccessToast(null), 2000);
+    return () => clearTimeout(timeout);
+  }, [successToast]);
 
   const refreshChapters = useCallback(async () => {
     if (!storyId) return [];
@@ -60,7 +68,7 @@ export default function ChapterEditScreen({ navigation, route }) {
     setAllowComments(chapter.allow_comments !== false);
   };
 
-  const save = async () => {
+  const requestPublish = () => {
     if (!storyId) {
       Alert.alert('Error', 'No se encontró la historia para guardar el capítulo.');
       return;
@@ -76,6 +84,11 @@ export default function ChapterEditScreen({ navigation, route }) {
       return;
     }
 
+    setConfirmVisible(true);
+  };
+
+  const publishChapter = async () => {
+    setConfirmVisible(false);
     setLoading(true);
     try {
       const { data: { user }, error: authError } = await supabase.auth.getUser();
@@ -91,79 +104,137 @@ export default function ChapterEditScreen({ navigation, route }) {
       if (storyError) throw storyError;
       if (!ownedStory) throw new Error('Solo el creador de la historia puede guardar sus capítulos.');
 
+      const number = Number(chapterNumber);
       const payload = {
         story_id: storyId,
         chapter_number: number,
         title: title.trim(),
         content: content.trim(),
         allow_comments: allowComments,
+        status: 'published',
       };
 
+      let savedChapter;
       if (editingId) {
         const { data, error } = await supabase
           .from('chapters')
           .update(payload)
           .eq('id', editingId)
           .eq('story_id', storyId)
-          .select('id')
+          .select('*')
           .maybeSingle();
         if (error) throw error;
         if (!data) throw new Error('No se encontró el capítulo para actualizar.');
-        setNotice('Capítulo actualizado correctamente.');
+        savedChapter = data;
       } else {
-        const { error } = await supabase.from('chapters').insert(payload);
+        const { data, error } = await supabase
+          .from('chapters')
+          .insert(payload)
+          .select('*')
+          .single();
         if (error) throw error;
-        setNotice('Capítulo creado correctamente.');
+        savedChapter = data;
       }
 
-      const updatedChapters = await refreshChapters();
-      resetForm(updatedChapters || chapters);
+      const updatedChapters = [
+        ...chapters.filter((chapter) => chapter.id !== savedChapter.id),
+        savedChapter,
+      ].sort((first, second) => first.chapter_number - second.chapter_number);
+      setChapters(updatedChapters);
+      resetForm(updatedChapters);
+      setNotice('');
+      setSuccessToast({ id: Date.now(), message: 'Capítulo publicado' });
     } catch (err) {
-      Alert.alert('Error', err.message || 'No se pudo guardar el capítulo.');
+      Alert.alert('Error', err.message || 'No se pudo publicar el capítulo.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <BackButton onPress={() => navigation.goBack()} />
-      <Text style={styles.title}>Editor de Capítulos</Text>
-      {notice ? <Text style={styles.notice} accessibilityLiveRegion="polite">{notice}</Text> : null}
+    <View style={styles.screen}>
+      <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+        <BackButton onPress={() => navigation.goBack()} />
+        <Text style={styles.title}>Editor de Capítulos</Text>
+        {notice ? <Text style={styles.notice} accessibilityLiveRegion="polite">{notice}</Text> : null}
 
-      {chapters.length ? (
-        <View style={styles.chaptersList}>
-          {chapters.map((chapter) => (
-            <TouchableOpacity
-              key={chapter.id}
-              style={[styles.chapterItem, editingId === chapter.id && styles.chapterItemActive]}
-              onPress={() => loadChapter(chapter)}
-            >
-              <Text style={styles.chapterTitle}>Capítulo {chapter.chapter_number}</Text>
-              <Text style={styles.chapterSubtitle}>{chapter.title || 'Sin título'}</Text>
-            </TouchableOpacity>
-          ))}
+        {chapters.length ? (
+          <View style={styles.chaptersList}>
+            {chapters.map((chapter) => (
+              <TouchableOpacity
+                key={chapter.id}
+                style={[styles.chapterItem, editingId === chapter.id && styles.chapterItemActive]}
+                onPress={() => loadChapter(chapter)}
+              >
+                <Text style={styles.chapterTitle}>Capítulo {chapter.chapter_number}</Text>
+                <Text style={styles.chapterSubtitle}>{chapter.title || 'Sin título'}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        ) : null}
+        <TouchableOpacity style={styles.newChapterButton} onPress={() => { setNotice(''); resetForm(); }}>
+          <Text style={styles.newChapterText}>+ Agregar capítulo</Text>
+        </TouchableOpacity>
+
+        <TextInput style={styles.input} placeholder="N° Capítulo" placeholderTextColor={colors.muted} value={chapterNumber} onChangeText={setChapterNumber} keyboardType="numeric" />
+        <TextInput style={styles.input} placeholder="Título del capítulo" placeholderTextColor={colors.muted} value={title} onChangeText={setTitle} />
+        <TextInput style={[styles.input, { minHeight: 220, textAlignVertical: 'top' }]} placeholder="Contenido..." placeholderTextColor={colors.muted} value={content} onChangeText={setContent} multiline />
+        <View style={styles.row}>
+          <Text style={styles.label}>Permitir comentarios</Text>
+          <Switch value={allowComments} onValueChange={setAllowComments} thumbColor={colors.white} trackColor={{ false: colors.border, true: colors.accent }} />
+        </View>
+        <TouchableOpacity style={styles.btn} onPress={requestPublish} disabled={loading}>
+          {loading ? <ActivityIndicator color={colors.white} /> : <Text style={styles.btnText}>{editingId ? 'Guardar y publicar cambios' : 'Publicar capítulo'}</Text>}
+        </TouchableOpacity>
+      </ScrollView>
+
+      {successToast ? (
+        <View style={styles.toastContainer} pointerEvents="none">
+          <Text style={styles.toastText} accessibilityLiveRegion="polite">{successToast.message}</Text>
         </View>
       ) : null}
-      <TouchableOpacity style={styles.newChapterButton} onPress={() => { setNotice(''); resetForm(); }}>
-        <Text style={styles.newChapterText}>+ Agregar capítulo</Text>
-      </TouchableOpacity>
 
-      <TextInput style={styles.input} placeholder="N° Capítulo" placeholderTextColor={colors.muted} value={chapterNumber} onChangeText={setChapterNumber} keyboardType="numeric" />
-      <TextInput style={styles.input} placeholder="Título del capítulo" placeholderTextColor={colors.muted} value={title} onChangeText={setTitle} />
-      <TextInput style={[styles.input, { minHeight: 220, textAlignVertical: 'top' }]} placeholder="Contenido..." placeholderTextColor={colors.muted} value={content} onChangeText={setContent} multiline />
-      <View style={styles.row}>
-        <Text style={styles.label}>Permitir comentarios</Text>
-        <Switch value={allowComments} onValueChange={setAllowComments} thumbColor={colors.white} trackColor={{ false: colors.border, true: colors.accent }} />
-      </View>
-      <TouchableOpacity style={styles.btn} onPress={save} disabled={loading}>
-        {loading ? <ActivityIndicator color={colors.white} /> : <Text style={styles.btnText}>{editingId ? 'Guardar cambios' : 'Guardar capítulo'}</Text>}
-      </TouchableOpacity>
-    </ScrollView>
+      <Modal
+        visible={confirmVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!loading) setConfirmVisible(false);
+        }}
+      >
+        <View style={styles.confirmOverlay}>
+          <View style={styles.confirmDialog} accessibilityViewIsModal>
+            <Text style={styles.confirmTitle}>{editingId ? 'Publicar cambios' : 'Publicar capítulo'}</Text>
+            <Text style={styles.confirmMessage}>
+              ¿Quieres guardar y publicar el capítulo {chapterNumber} en esta historia?
+            </Text>
+            <View style={styles.confirmActions}>
+              <TouchableOpacity
+                style={[styles.confirmButton, styles.cancelButton]}
+                onPress={() => setConfirmVisible(false)}
+                disabled={loading}
+                accessibilityRole="button"
+              >
+                <Text style={styles.cancelText}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.confirmButton, styles.publishButton]}
+                onPress={publishChapter}
+                disabled={loading}
+                accessibilityRole="button"
+              >
+                <Text style={styles.publishText}>Sí, publicar</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </View>
   );
 }
 
 const createStyles = (colors) => StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background },
   container: { flex: 1, backgroundColor: colors.background },
   content: { padding: 16, flexGrow: 1, ...centeredWebContent(900) },
   title: { color: colors.text, fontSize: 22, fontWeight: 'bold', marginBottom: 12 },
@@ -180,4 +251,16 @@ const createStyles = (colors) => StyleSheet.create({
   label: { color: colors.text },
   btn: { backgroundColor: colors.accent, padding: 12, borderRadius: 8, alignItems: 'center' },
   btnText: { color: colors.white, fontWeight: 'bold' },
+  confirmOverlay: { flex: 1, backgroundColor: colors.scrim, justifyContent: 'center', alignItems: 'center', padding: 20 },
+  confirmDialog: { width: '100%', maxWidth: 460, backgroundColor: colors.background, borderRadius: 12, padding: 20 },
+  confirmTitle: { color: colors.text, fontSize: 20, fontWeight: 'bold', marginBottom: 12 },
+  confirmMessage: { color: colors.text, lineHeight: 22 },
+  confirmActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 22 },
+  confirmButton: { minWidth: 110, minHeight: 42, borderRadius: 8, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
+  cancelButton: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  cancelText: { color: colors.text, fontWeight: '600' },
+  publishButton: { backgroundColor: colors.accent },
+  publishText: { color: colors.white, fontWeight: '600' },
+  toastContainer: { position: 'absolute', left: 0, right: 0, bottom: 24, alignItems: 'center' },
+  toastText: { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 20, paddingHorizontal: 18, paddingVertical: 10, overflow: 'hidden' },
 });
