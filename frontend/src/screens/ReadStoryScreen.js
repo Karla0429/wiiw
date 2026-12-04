@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react-native';
 import { supabase } from '../config/supabase';
 import { READER_THEMES } from '../config/theme';
 import { useReaderPreferences } from '../context/ReaderPreferencesContext';
+import { parseCharacters } from '../utils/characters';
 
 export default function ReadStoryScreen({ navigation, route }) {
   const storyId = route?.params?.storyId;
@@ -14,6 +15,7 @@ export default function ReadStoryScreen({ navigation, route }) {
   const [story, setStory] = useState(null);
   const [chapters, setChapters] = useState([]);
   const [loading, setLoading] = useState(true);
+  const characters = parseCharacters(story?.characters);
 
   useEffect(() => {
     let active = true;
@@ -75,6 +77,22 @@ export default function ReadStoryScreen({ navigation, route }) {
         {story?.cover_url ? <Image source={{ uri: story.cover_url }} style={styles.cover} /> : null}
         <Text style={[styles.title, { color: theme.text, fontFamily: preferences.fontFamily }]}>{story?.title || 'Sin título'}</Text>
         {story?.description ? <Text style={[styles.description, { color: theme.muted, fontFamily: preferences.fontFamily }]}>{story.description}</Text> : null}
+        {characters.length ? (
+          <View style={[styles.charactersSection, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <Text style={[styles.charactersHeading, { color: theme.accent }]}>Personajes</Text>
+            {characters.map((character, index) => (
+              <View key={`${index}-${character}`} style={styles.characterRow}>
+                <Text style={[styles.characterNumber, { color: theme.accent }]}>{index + 1}.</Text>
+                <Text style={[styles.characterName, {
+                  color: theme.text,
+                  fontFamily: preferences.fontFamily,
+                  fontSize: preferences.fontSize,
+                  lineHeight: preferences.fontSize * 1.5,
+                }]}>{character}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
         {chapters.length ? chapters.map((chapter) => (
           <View key={chapter.id} style={[styles.chapter, { borderTopColor: theme.border }]}>
             <Text style={[styles.chapterHeading, { color: theme.accent, fontFamily: preferences.fontFamily }]}>
@@ -104,6 +122,11 @@ const styles = StyleSheet.create({
   cover: { width: 160, height: 240, borderRadius: 10, marginBottom: 22, alignSelf: 'center' },
   title: { fontSize: 28, fontWeight: 'bold', textAlign: 'center' },
   description: { fontSize: 15, lineHeight: 24, marginTop: 12, textAlign: 'center' },
+  charactersSection: { borderWidth: 1, borderRadius: 10, padding: 16, marginTop: 22 },
+  charactersHeading: { fontSize: 17, fontWeight: 'bold', marginBottom: 10 },
+  characterRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 4 },
+  characterNumber: { fontSize: 15, fontWeight: '600', minWidth: 22 },
+  characterName: { flex: 1 },
   chapter: { borderTopWidth: 1, marginTop: 32, paddingTop: 24 },
   chapterHeading: { fontSize: 18, fontWeight: 'bold', marginBottom: 18, textAlign: 'center' },
   chapterText: { textAlign: 'left' },

@@ -3,6 +3,7 @@ import { View, Text, TextInput, StyleSheet, FlatList, TouchableOpacity, Share, I
 import { supabase } from '../config/supabase';
 import { Heart, MessageCircle, Share2, Eye, X, BookOpen } from 'lucide-react-native';
 import { useAppStyles, useAppTheme } from '../context/AppThemeContext';
+import { parseCharacters } from '../utils/characters';
 
 const IS_WEB = Platform.OS === 'web';
 const COLUMNS_MOBILE = 2;
@@ -289,6 +290,7 @@ export default function HomeScreen({ navigation }) {
   };
 
   const detailLike = selectedStory ? (likes[selectedStory.id] || { count: 0, liked: false }) : { count: 0, liked: false };
+  const selectedCharacters = parseCharacters(selectedStory?.characters);
 
   const gridColumns = screenWidth < 600
     ? COLUMNS_MOBILE
@@ -434,7 +436,16 @@ export default function HomeScreen({ navigation }) {
                       </View>
                     ) : null}
                     <Text style={styles.detailDescription}>{selectedStory.description || 'Sin descripción'}</Text>
-                    {selectedStory.characters ? <Text style={styles.detailTags}>Personajes: {selectedStory.characters}</Text> : null}
+                    {selectedCharacters.length ? (
+                      <View style={styles.characterTags}>
+                        <Text style={styles.characterTagsTitle}>Personajes</Text>
+                        {selectedCharacters.map((character, index) => (
+                          <Text key={`${index}-${character}`} style={styles.characterTagItem}>
+                            {index + 1}. {character}
+                          </Text>
+                        ))}
+                      </View>
+                    ) : null}
                     <View style={styles.detailFooter}>
                       <TouchableOpacity style={styles.metaItem} onPress={() => setDetailTab('comments')}>
                         <MessageCircle color={colors.muted} size={15} />
@@ -560,7 +571,9 @@ const createStyles = (colors) => StyleSheet.create({
   detailLabel: { color: colors.muted, width: 70, fontSize: 13 },
   detailValue: { color: colors.text, flex: 1, fontSize: 13 },
   detailDescription: { color: colors.text, marginTop: 12, fontSize: 14, lineHeight: 22 },
-  detailTags: { color: colors.muted, marginTop: 12, fontSize: 13, lineHeight: 20 },
+  characterTags: { marginTop: 14 },
+  characterTagsTitle: { color: colors.text, fontSize: 13, fontWeight: '700', marginBottom: 4 },
+  characterTagItem: { color: colors.muted, fontSize: 13, lineHeight: 20 },
   detailFooter: { flexDirection: 'row', gap: 20, borderTopWidth: 1, borderTopColor: colors.border, marginTop: 18, paddingTop: 14 },
   chapterList: { paddingTop: 8 },
   chapterRow: { paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.border },

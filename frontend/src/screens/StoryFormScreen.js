@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator, Image } from 'react-native';
+import { Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator, Image, View } from 'react-native';
 import { supabase } from '../config/supabase';
 import { centeredWebContent } from '../config/layout';
 import { useAppStyles, useAppTheme } from '../context/AppThemeContext';
 import { selectImage, uploadImage } from '../services/imageUpload';
+import { parseCharacters, serializeCharacters } from '../utils/characters';
 import BackButton from '../components/BackButton';
 
 export default function StoryFormScreen({ navigation, route }) {
@@ -16,7 +17,7 @@ export default function StoryFormScreen({ navigation, route }) {
   const [description, setDescription] = useState('');
   const [genre, setGenre] = useState('');
   const [language, setLanguage] = useState('');
-  const [characters, setCharacters] = useState('');
+  const [characters, setCharacters] = useState(['']);
   const [audience, setAudience] = useState('');
   const [coverUrl, setCoverUrl] = useState('');
   const [loading, setLoading] = useState(false);
@@ -39,7 +40,7 @@ export default function StoryFormScreen({ navigation, route }) {
         setDescription(data.description || '');
         setGenre(data.genre || '');
         setLanguage(data.language || '');
-        setCharacters(data.characters || '');
+        setCharacters(parseCharacters(data.characters));
         setAudience(data.audience || '');
         setCoverUrl(data.cover_url || '');
       }
@@ -70,6 +71,18 @@ export default function StoryFormScreen({ navigation, route }) {
     }
   };
 
+  const updateCharacter = (index, value) => {
+    setCharacters((current) => current.map((character, characterIndex) => (
+      characterIndex === index ? value : character
+    )));
+  };
+
+  const addCharacter = () => setCharacters((current) => [...current, '']);
+
+  const removeCharacter = (index) => {
+    setCharacters((current) => current.filter((_, characterIndex) => characterIndex !== index));
+  };
+
   const save = async () => {
     if (!title.trim()) {
       Alert.alert('Error', 'El título es obligatorio');
@@ -82,7 +95,7 @@ export default function StoryFormScreen({ navigation, route }) {
         description,
         genre,
         language,
-        characters,
+        characters: serializeCharacters(characters),
         audience,
         cover_url: coverUrl,
       };
@@ -138,7 +151,7 @@ export default function StoryFormScreen({ navigation, route }) {
           description,
           genre,
           language,
-          characters,
+          characters: serializeCharacters(characters),
           audience,
           cover_url: coverUrl,
           status: 'published',
@@ -176,7 +189,36 @@ export default function StoryFormScreen({ navigation, route }) {
       <TextInput style={[styles.input, { height: 80 }]} placeholder="Descripción" placeholderTextColor={colors.muted} value={description} onChangeText={setDescription} multiline />
       <TextInput style={styles.input} placeholder="Género" placeholderTextColor={colors.muted} value={genre} onChangeText={setGenre} />
       <TextInput style={styles.input} placeholder="Idioma" placeholderTextColor={colors.muted} value={language} onChangeText={setLanguage} />
-      <TextInput style={styles.input} placeholder="Personajes" placeholderTextColor={colors.muted} value={characters} onChangeText={setCharacters} />
+      <View style={styles.charactersSection}>
+        <Text style={styles.fieldLabel}>Personajes</Text>
+        {characters.map((character, index) => (
+          <View key={`character-${index}`} style={styles.characterRow}>
+            <TextInput
+              style={[styles.input, styles.characterInput]}
+              placeholder={`Personaje ${index + 1}`}
+              placeholderTextColor={colors.muted}
+              value={character}
+              onChangeText={(value) => updateCharacter(index, value)}
+              accessibilityLabel={`Personaje ${index + 1}`}
+            />
+            <TouchableOpacity
+              style={styles.removeCharacterButton}
+              onPress={() => removeCharacter(index)}
+              accessibilityRole="button"
+              accessibilityLabel={`Quitar personaje ${index + 1}`}
+            >
+              <Text style={styles.btnText}>Quitar</Text>
+            </TouchableOpacity>
+          </View>
+        ))}
+        <TouchableOpacity
+          style={styles.addCharacterButton}
+          onPress={addCharacter}
+          accessibilityRole="button"
+        >
+          <Text style={styles.btnText}>+ Agregar personaje</Text>
+        </TouchableOpacity>
+      </View>
       <TextInput style={styles.input} placeholder="Audiencia Objetiva" placeholderTextColor={colors.muted} value={audience} onChangeText={setAudience} />
       <TouchableOpacity style={styles.btn} onPress={pickImage} disabled={uploadingCover || loading || publishing}>
         {uploadingCover ? (
@@ -203,6 +245,12 @@ const createStyles = (colors) => StyleSheet.create({
   content: { padding: 16, ...centeredWebContent(840) },
   title: { color: colors.text, fontSize: 22, fontWeight: 'bold', marginBottom: 16 },
   input: { backgroundColor: colors.surface, color: colors.text, borderRadius: 8, padding: 12, marginBottom: 12 },
+  charactersSection: { marginBottom: 12 },
+  fieldLabel: { color: colors.text, fontSize: 14, fontWeight: '600', marginBottom: 8 },
+  characterRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  characterInput: { flex: 1, marginBottom: 8 },
+  removeCharacterButton: { backgroundColor: colors.accentSoft, borderRadius: 8, padding: 12, marginBottom: 8 },
+  addCharacterButton: { backgroundColor: colors.accentSoft, padding: 12, borderRadius: 8, alignItems: 'center' },
   btn: { backgroundColor: colors.accentSoft, padding: 12, borderRadius: 8, alignItems: 'center' },
   btnText: { color: colors.accent },
   coverPreview: { width: '100%', height: 180, borderRadius: 8, marginTop: 12 },
